@@ -46,6 +46,25 @@ async def test_senders_who_may_run_sethome_still_get_the_nudge(tmp_path, monkeyp
 
 
 @pytest.mark.asyncio
+async def test_trusted_inbound_event_bus_is_not_prompted_to_set_home_channel(tmp_path, monkeypatch):
+    from types import SimpleNamespace
+    from gateway.platform_registry import platform_registry
+
+    runner = _runner(tmp_path, monkeypatch, {})
+    runner._async_session_store = SimpleNamespace(
+        _store=runner.session_store, has_any_sessions=AsyncMock(return_value=True),
+    )
+    monkeypatch.setattr(platform_registry, "is_registered", lambda name: name == "test_event_bus")
+    monkeypatch.setattr(
+        platform_registry, "get",
+        lambda name: SimpleNamespace(trusted_inbound=True) if name == "test_event_bus" else None,
+    )
+    source = SessionSource(platform=Platform("test_event_bus"), chat_id="peer", user_id="peer", chat_type="dm")
+    await runner._hmwa_first_contact_notes(source, [], [])
+    assert runner._deliver_platform_notice.await_args_list == []
+
+
+@pytest.mark.asyncio
 async def test_group_nudge_uses_group_admins_not_dm_admins(tmp_path, monkeypatch):
     runner = _runner(tmp_path, monkeypatch, {
         "allow_admin_from": ["dm_operator"],
