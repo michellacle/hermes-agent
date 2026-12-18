@@ -775,7 +775,15 @@ class GatewayTurnPrepareMixin:
         # LOCAL sessions (one-shot, chat -q, ACP, TUI attach) are the classic in-process CLI's
         # surfaces: it never appended this note, and mark_seen would rewrite config.yaml under
         # an ordinary launch that promises to leave the profile's files untouched.
-        human_platform = bool(source.platform) and source.platform not in (Platform.LOCAL, Platform.WEBHOOK)
+        trusted_inbound = False
+        if source.platform:
+            from gateway.platform_registry import platform_registry
+
+            entry = platform_registry.get(source.platform.value)
+            trusted_inbound = getattr(entry, "trusted_inbound", False) is True
+        # Trusted service/event-bus adapters (e.g. RabbitMQ) have no human home chat; their
+        # request/reply path is already bound to the inbound source and must not prompt /sethome.
+        human_platform = bool(source.platform) and source.platform not in (Platform.LOCAL, Platform.WEBHOOK) and not trusted_inbound
         if human_platform and source.chat_type == "dm" and not await self.async_session_store.has_any_sessions():
             # Same branch logic as the TUI (profile-build offer once when "ask", else plain intro);
             # first_contact_turn_note already falls back to the plain intro on error.
